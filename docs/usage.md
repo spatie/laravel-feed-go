@@ -55,7 +55,7 @@ Atom and RSS responses use `application/xml;charset=UTF-8`. JSON uses `applicati
 
 Relative IDs, links, images and enclosures resolve against `HomePageURL`. It defaults to the self URL's origin. ID `42` under `https://example.com/feed/news` becomes `https://example.com/42`. Absolute IDs such as `urn:post:42` remain unchanged. Set `HomePageURL: "https://example.com/blog/"` to keep relative paths under `/blog/`. Paths starting with `/` still resolve at the host root.
 
-Entries keep their supplied order and duplicates. The feed update timestamp is the latest entry by instant, not by local clock value. Atom and JSON timestamps use whole-second RFC 3339 and retain their UTC offset. RSS uses RFC 1123 with numeric offsets. Rendering does not mutate the supplied items.
+Entries keep their supplied order and duplicates. The feed update timestamp is the latest entry by instant, not by local clock value. Atom and JSON timestamps use whole-second RFC 3339 and retain their UTC offset. RSS uses RFC 1123 with numeric offsets. UTC offsets must be whole minutes and less than 24 hours. Convert historical second-resolution offsets to UTC before rendering. Rendering does not mutate the supplied items.
 
 Empty Atom feeds require an explicit `Updated`, for example your collection's last publication or removal timestamp. Without it, rendering returns `feed.ErrMissingUpdated`. Nonempty feeds always use the latest entry. Empty RSS and JSON feeds need no timestamp.
 

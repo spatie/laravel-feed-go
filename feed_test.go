@@ -188,11 +188,18 @@ func TestEmptyFeedsValidationAndCancellation(t *testing.T) {
 		}
 	}
 	for name, change := range map[string]func(*feed.Feed){
-		"format":        func(f *feed.Feed) { f.Format = "invalid" },
-		"URL":           func(f *feed.Feed) { f.URL = "/feed" },
-		"home scheme":   func(f *feed.Feed) { f.HomePageURL = "file:///feed" },
-		"ID":            func(f *feed.Feed) { f.Items[0].ID = "" },
-		"time":          func(f *feed.Feed) { f.Items[0].Updated = time.Time{} },
+		"format":      func(f *feed.Feed) { f.Format = "invalid" },
+		"URL":         func(f *feed.Feed) { f.URL = "/feed" },
+		"home scheme": func(f *feed.Feed) { f.HomePageURL = "file:///feed" },
+		"ID":          func(f *feed.Feed) { f.Items[0].ID = "" },
+		"time":        func(f *feed.Feed) { f.Items[0].Updated = time.Time{} },
+		"year":        func(f *feed.Feed) { f.Items[0].Updated = time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC) },
+		"zone": func(f *feed.Feed) {
+			f.Items[0].Updated = time.Date(2026, 1, 1, 0, 0, 0, 0, time.FixedZone("invalid", 25*3600))
+		},
+		"zone seconds": func(f *feed.Feed) {
+			f.Items[0].Updated = time.Date(2026, 1, 1, 0, 0, 0, 0, time.FixedZone("seconds", 61))
+		},
 		"URL escape":    func(f *feed.Feed) { f.Items[0].Link = "%zz" },
 		"XML character": func(f *feed.Feed) { f.Items[0].Summary = "bad\x00text" },
 		"UTF-8":         func(f *feed.Feed) { f.Title = string([]byte{255}) },
@@ -210,6 +217,16 @@ func TestEmptyFeedsValidationAndCancellation(t *testing.T) {
 	cancel()
 	if _, err := sample().Render(ctx); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancellation lost: %v", err)
+	}
+}
+
+func TestEarliestSupportedTimestampIsNotLost(t *testing.T) {
+	f := sample()
+	f.Items = f.Items[:1]
+	f.Items[0].Updated = time.Date(1, 1, 1, 0, 0, 0, 0, time.FixedZone("offset", 3600))
+	body, err := f.Render(t.Context())
+	if err != nil || !bytes.Contains(body, []byte("<updated>0001-01-01T00:00:00+01:00</updated>")) {
+		t.Fatalf("earliest timestamp lost: %s %v", body, err)
 	}
 }
 

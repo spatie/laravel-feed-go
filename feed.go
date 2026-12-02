@@ -152,8 +152,8 @@ func (f Feed) resolved() (Feed, error) {
 		if i.ID == "" || i.Title == "" || i.Updated.IsZero() || i.Link == "" || i.AuthorName == "" {
 			return f, fmt.Errorf("feed: item %d requires ID, Title, Updated, Link and AuthorName", n)
 		}
-		if i.Updated.Year() < 1 || i.Updated.Year() > 9999 {
-			return f, fmt.Errorf("feed: item %d timestamp year must be between 1 and 9999", n)
+		if err := validateTimestamp(i.Updated); err != nil {
+			return f, fmt.Errorf("feed: item %d Updated: %w", n, err)
 		}
 		for _, field := range []*string{&i.ID, &i.Link, &i.Image} {
 			if *field != "" {
@@ -174,7 +174,7 @@ func (f Feed) resolved() (Feed, error) {
 			}
 			i.Enclosure = &e
 		}
-		if i.Updated.After(latest) {
+		if n == 0 || i.Updated.After(latest) {
 			latest = i.Updated
 		}
 	}
@@ -184,10 +184,23 @@ func (f Feed) resolved() (Feed, error) {
 	if f.Format != RSS && f.Format != JSON && f.Updated.IsZero() {
 		return f, ErrMissingUpdated
 	}
-	if !f.Updated.IsZero() && (f.Updated.Year() < 1 || f.Updated.Year() > 9999) {
-		return f, errors.New("feed: Updated year must be between 1 and 9999")
+	if !f.Updated.IsZero() {
+		if err := validateTimestamp(f.Updated); err != nil {
+			return f, fmt.Errorf("feed: Updated: %w", err)
+		}
 	}
 	return f, nil
+}
+
+func validateTimestamp(value time.Time) error {
+	if value.Year() < 1 || value.Year() > 9999 {
+		return errors.New("year must be between 1 and 9999")
+	}
+	_, offset := value.Zone()
+	if offset%60 != 0 || offset <= -24*3600 || offset >= 24*3600 {
+		return errors.New("UTC offset must be whole minutes and less than 24 hours")
+	}
+	return nil
 }
 
 func webURL(value string) (*url.URL, error) {
