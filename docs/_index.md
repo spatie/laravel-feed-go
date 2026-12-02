@@ -1,6 +1,6 @@
 ---
 title: v1
-slogan: {{description_quoted}}
-githubUrl: https://github.com/{{owner}}/{{repository}}
+slogan: "Generate RSS, Atom and JSON feeds in Laravel Go"
+githubUrl: https://github.com/spatie/laravel-feed-go
 branch: main
 ---
