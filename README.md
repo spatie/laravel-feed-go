@@ -4,7 +4,7 @@
 [![Tests](https://img.shields.io/github/actions/workflow/status/spatie/laravel-feed-go/ci.yml?branch=main&style=flat-square)](https://github.com/spatie/laravel-feed-go/actions/workflows/ci.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/spatie/laravel-feed-go.svg)](https://pkg.go.dev/github.com/spatie/laravel-feed-go)
 
-This package provides an easy way to generate a feed for your Laravel Go application. Supported formats are RSS, Atom and JSON Feed. Configure a feed and a function that returns its items. The package handles serialization, URLs, timestamps and discovery links.
+This package provides an easy way to generate a feed for your Laravel Go application. Supported formats are RSS, Atom and JSON. Just follow the installation instructions, configure your feed and a function that returns its items, and you're good to go.
 
 ## Support us
 
@@ -26,38 +26,38 @@ Install the package explicitly in `bootstrap/app.go`:
 
 ```go
 import (
-    "context"
-    "github.com/spatie/laravel-feed-go"
-    laravel "go.laravel.com"
+	"context"
+	"github.com/spatie/laravel-feed-go"
+	laravel "go.laravel.com"
 )
 
 func Options() laravel.Options {
-    return laravel.Options{
-        Packages: []laravel.Package{
-            feed.New(func(cfg *feed.Config) {
-                cfg.Feeds = []feed.Definition{{
-                    Name: "news",
-                    Path: "/feed",
-                    Feed: feed.Feed{
-                        Title: "All newsitems on mysite.com",
-                        Description: "The latest news.",
-                        Language: "en-US",
-                        Format: feed.Atom,
-                    },
-                    Items: getFeedItems,
-                }}
-            }),
-        },
-    }
+	return laravel.Options{
+		Packages: []laravel.Package{
+			feed.New(func(cfg *feed.Config) {
+				cfg.Feeds = []feed.Definition{{
+					Name: "news",
+					Path: "/feed",
+					Feed: feed.Feed{
+						Title:       "All newsitems on mysite.com",
+						Description: "The latest news.",
+						Language:    "en-US",
+						Format:      feed.Atom,
+					},
+					Items: getFeedItems,
+				}}
+			}),
+		},
+	}
 }
 
 func getFeedItems(ctx context.Context) ([]feed.Item, error) {
-    // Query your application models and return feed.ItemsOf(models).
-    return nil, nil
+	// Query your application models and return feed.ItemsOf(models).
+	return nil, nil
 }
 ```
 
-Each feed registers a GET and HEAD route named `feeds.<name>` in Laravel's web group. `cfg.Prefix` adds a shared URL prefix. `FEED_PREFIX` supplies its environment default, and code callbacks run afterward.
+Each feed registers a route named `feeds.<name>`. Optionally, set `cfg.Prefix` or `FEED_PREFIX` to add a URL prefix for all configured feeds.
 
 The example loader is a placeholder. Return entries, or set `Feed.Updated` to your last publication timestamp for an empty Atom feed. Empty RSS and JSON feeds need no timestamp. No config publishing or route macro is needed in a compiled Go application.
 
@@ -67,21 +67,21 @@ Imagine you have a model named `NewsItem` that contains records you want display
 
 ```go
 func (n NewsItem) ToFeedItem() feed.Item {
-    return feed.Item{
-        ID: strconv.FormatInt(n.ID, 10),
-        Title: n.Title,
-        Summary: n.Summary,
-        Updated: n.UpdatedAt,
-        Link: n.Link,
-        AuthorName: n.AuthorName,
-        AuthorEmail: n.AuthorEmail,
-    }
+	return feed.Item{
+		ID:          strconv.FormatInt(n.ID, 10),
+		Title:       n.Title,
+		Summary:     n.Summary,
+		Updated:     n.UpdatedAt,
+		Link:        n.Link,
+		AuthorName:  n.AuthorName,
+		AuthorEmail: n.AuthorEmail,
+	}
 }
 ```
 
-Use `feed.ItemsOf(models)` in your loader, or return `[]feed.Item` directly. Your models, queries and loader arguments stay application-owned. Capture arguments in a closure instead of configuring class names and method strings.
+Next, create a function that returns all the items that must be displayed in the feed. You can name that function anything you like and you can do any query you want. Use `feed.ItemsOf(models)` to convert your models, or return `[]feed.Item` directly.
 
-Entries retain their order and duplicates. Supply full rendered HTML in `Summary`. Optional fields include `Categories`, `Image` and `Enclosure`. Set `Format` to `feed.Atom` (the default), `feed.RSS` or `feed.JSON`.
+Finally, put that function in the `Items` field of your feed definition. Supply rendered HTML in `Summary`. Set `Format` to `feed.Atom` (the default), `feed.RSS` or `feed.JSON`.
 
 ### Customizing your feed views
 

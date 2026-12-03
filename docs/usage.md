@@ -1,69 +1,77 @@
 ---
 title: Usage
-weight: 4
+weight: 3
 ---
 
-## Create feed items
+Imagine you have a model named `NewsItem` that contains records that you want to have displayed in the feed.
 
-Supply a stable ID, title, update timestamp, canonical link, summary HTML and author name. Use a struct literal instead of PHP's arrays or fluent setters.
+First you must implement the `Feedable` interface on that model. `Feedable` expects one method, `ToFeedItem`, which should return an `Item`.
 
 ```go
-func renderFeed(ctx context.Context) ([]byte, error) {
-	item := feed.Item{
-		ID:          "42",
-		Title:       "A conversation",
-		Updated:     time.Date(2026, 11, 30, 9, 0, 0, 0, time.FixedZone("Brussels", 3600)),
-		Link:        "/42-a-conversation",
-		Summary:     "<p>Listen & enjoy.</p>",
-		AuthorName:  "Freek",
-		AuthorEmail: "freek@spatie.be",
-		Categories:  []string{"Go", "Podcasts"},
-		Enclosure: &feed.Enclosure{
-			URL:      "/audio/42.mp3",
-			MIMEType: "audio/mpeg",
-			Length:   123456,
-		},
+type NewsItem struct {
+	ID, Title, Summary, Link, AuthorName, AuthorEmail string
+	UpdatedAt                                         time.Time
+}
+
+func (n NewsItem) ToFeedItem() feed.Item {
+	return feed.Item{
+		ID:          n.ID,
+		Title:       n.Title,
+		Summary:     n.Summary,
+		Updated:     n.UpdatedAt,
+		Link:        n.Link,
+		AuthorName:  n.AuthorName,
+		AuthorEmail: n.AuthorEmail,
 	}
-	f := feed.Feed{
-		Title:  "Conversations",
-		URL:    "https://example.com/feed",
-		Format: feed.RSS,
-		Items:  []feed.Item{item},
-	}
-	return f.Render(ctx)
 }
 ```
 
-Import `context`, `github.com/spatie/laravel-feed-go` and `time`. `ctx` is normally a Laravel request, job or command context. Built-in rendering also works with `context.Background()`. Return `f.Response(r)` instead when serving a feed from a Laravel handler.
+Import `time` and `github.com/spatie/laravel-feed-go`.
 
-`ID`, `Title`, `Link` and `AuthorName` must be nonempty. `Updated` must be nonzero and have a year from 1 through 9999. `Summary` may be empty. Models can implement `Feedable`, or loaders can return items directly. See [customization](customization.md).
+Next, create a function that will return all the items that must be displayed in the feed. You can name that function anything you like and you can do any query you want. Use `feed.ItemsOf(models)` to convert a slice of models, or return `[]feed.Item` directly.
 
-## Choose a format
+Finally, configure the function and the URL where you want the feed to be rendered:
 
-An unset `Format` means Atom. Set `feed.RSS` or `feed.JSON` to select another format. Invalid formats return an error, and configured routes reject them at startup.
+```go
+func newsFeed(items func(context.Context) ([]feed.Item, error)) *feed.Package {
+	return feed.New(func(cfg *feed.Config) {
+		cfg.Feeds = []feed.Definition{{
+			Name:  "news",
+			Path:  "/feed",
+			Items: items,
+			Feed: feed.Feed{
+				Title:  "All newsitems on mysite.com",
+				Format: feed.Atom,
+			},
+		}}
+	})
+}
+```
 
-Atom and RSS responses use `application/xml;charset=UTF-8`. JSON uses `application/json;charset=UTF-8`. Discovery links use `application/atom+xml`, `application/rss+xml` and `application/feed+json` respectively. `ContentType` and `DiscoveryType` override those defaults independently.
+Import `context` for the loader's context. Add the returned package to your application's `Packages`.
 
-`Image` on a feed renders as an Atom logo, RSS image or JSON icon. An item's `Image` is used by JSON Feed. An `Enclosure` requires its URL and MIME type, and contains its byte length. All three formats include enclosures. JSON Feed lists distinct authors by name and keeps item categories as tags.
+Supported formats are `feed.RSS`, `feed.Atom` and `feed.JSON`. Atom is the default. Set `Image` to display a feed image. An item's `Categories`, `Image` and `Enclosure` fields can add tags, an image and an attachment.
 
-## URLs, ordering and timestamps
+Supply rendered HTML in `Summary`. The package escapes it for the selected feed format, but does not sanitize the HTML. Items keep the order returned by your loader.
 
-`URL` is the absolute HTTP(S) self URL and Atom ID. Package routes fill it from the request path when unset, without its query string. Direct rendering requires it explicitly.
+An empty Atom feed needs an explicit `Feed.Updated` timestamp. Otherwise rendering returns `feed.ErrMissingUpdated`. RSS and JSON feeds do not require it.
 
-Relative IDs, links, images and enclosures resolve against `HomePageURL`. It defaults to the self URL's origin. ID `42` under `https://example.com/feed/news` becomes `https://example.com/42`. Absolute IDs such as `urn:post:42` remain unchanged. Set `HomePageURL: "https://example.com/blog/"` to keep relative paths under `/blog/`. Paths starting with `/` still resolve at the host root.
+### Customizing your feed views
 
-Entries keep their supplied order and duplicates. The feed update timestamp is the latest entry by instant, not by local clock value. Atom and JSON timestamps use whole-second RFC 3339 and retain their UTC offset. RSS uses RFC 1123 with numeric offsets. UTC offsets must be whole minutes and less than 24 hours. Convert historical second-resolution offsets to UTC before rendering. Rendering does not mutate the supplied items.
+The package provides built-in serializers for Atom, RSS and JSON Feed. You can use a custom view per feed by setting `Feed.View`, such as `"feeds.news"` for `resources/views/feeds/news.html`.
 
-Empty Atom feeds require an explicit `Updated`, for example your collection's last publication or removal timestamp. Without it, rendering returns `feed.ErrMissingUpdated`. Nonempty feeds always use the latest entry. Empty RSS and JSON feeds need no timestamp.
+See [customization](customization.md) for custom views and renderers.
 
-## Escaping and errors
+### Automatically generate feed links
 
-Pass raw rendered HTML, not XML-escaped strings, as `Summary`. Atom stores it in `summary type="html"`, RSS in `description` and JSON in `content_html`. XML escaping preserves the original content after parsing, including CDATA terminators, line breaks and query strings. JSON uses JSON escaping rather than HTML entities.
+To discover a feed, feed readers look for a tag in the head section of your HTML documents:
 
-XML 1.0 forbidden characters and invalid UTF-8 return errors instead of silently changing content. HTML is not sanitized. Supply content safe for your audience.
+```html
+<link rel="alternate" type="application/atom+xml" title="News" href="/feed">
+```
 
-`Render` returns URL, validation, cancellation and custom renderer errors. `errors.Is(err, feed.ErrMissingUpdated)` identifies an empty Atom feed without a timestamp. A failed render becomes an HTTP error through `Response`, never a successful empty feed.
+You can add these links to your Laravel layout's `<head>` with the template function:
 
-## XML stylesheets
-
-Set `Stylesheet: "/feed.xsl"` to include a stylesheet processing instruction in Atom or RSS. The URL resolves against `HomePageURL`. JSON ignores the stylesheet. Unlike PHP's published Atom presentation assets, stylesheets and their CSS remain application-owned. No stylesheet is injected by default.
+```html
+{{feedLinks}}
+```
