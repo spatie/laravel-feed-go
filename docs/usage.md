@@ -8,36 +8,33 @@ weight: 4
 Supply a stable ID, title, update timestamp, canonical link, summary HTML and author name. Use a struct literal instead of PHP's arrays or fluent setters.
 
 ```go
-item := feed.Item{
-    ID: "42",
-    Title: "A conversation",
-    Updated: time.Date(2026, 11, 30, 9, 0, 0, 0, time.FixedZone("Brussels", 3600)),
-    Link: "/42-a-conversation",
-    Summary: "<p>Listen & enjoy.</p>",
-    AuthorName: "Freek",
-    AuthorEmail: "freek@spatie.be",
-    Categories: []string{"Go", "Podcasts"},
-    Enclosure: &feed.Enclosure{
-        URL: "/audio/42.mp3",
-        MIMEType: "audio/mpeg",
-        Length: 123456,
-    },
+func renderFeed(ctx context.Context) ([]byte, error) {
+	item := feed.Item{
+		ID:          "42",
+		Title:       "A conversation",
+		Updated:     time.Date(2026, 11, 30, 9, 0, 0, 0, time.FixedZone("Brussels", 3600)),
+		Link:        "/42-a-conversation",
+		Summary:     "<p>Listen & enjoy.</p>",
+		AuthorName:  "Freek",
+		AuthorEmail: "freek@spatie.be",
+		Categories:  []string{"Go", "Podcasts"},
+		Enclosure: &feed.Enclosure{
+			URL:      "/audio/42.mp3",
+			MIMEType: "audio/mpeg",
+			Length:   123456,
+		},
+	}
+	f := feed.Feed{
+		Title:  "Conversations",
+		URL:    "https://example.com/feed",
+		Format: feed.RSS,
+		Items:  []feed.Item{item},
+	}
+	return f.Render(ctx)
 }
-f := feed.Feed{
-    Title: "Conversations",
-    URL: "https://example.com/feed",
-    Format: feed.RSS,
-    Items: []feed.Item{item},
-}
-body, err := f.Render(ctx)
-if err != nil {
-    return err
-}
-// Write body to storage, or return f.Response(r) from a Laravel handler.
-_ = body
 ```
 
-Import `github.com/spatie/laravel-feed-go` and `time`. `ctx` is a context, normally a Laravel request, job or command context. Built-in rendering also works with `context.Background()`.
+Import `context`, `github.com/spatie/laravel-feed-go` and `time`. `ctx` is normally a Laravel request, job or command context. Built-in rendering also works with `context.Background()`. Return `f.Response(r)` instead when serving a feed from a Laravel handler.
 
 `ID`, `Title`, `Link` and `AuthorName` must be nonempty. `Updated` must be nonzero and have a year from 1 through 9999. `Summary` may be empty. Models can implement `Feedable`, or loaders can return items directly. See [customization](customization.md).
 
