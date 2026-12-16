@@ -18,10 +18,10 @@ import (
 
 func sample() feed.Feed {
 	return feed.Feed{
-		Title: `News "&" updates`, URL: "https://example.com/feeds/news",
-		HomePageURL: "https://example.com/blog/", Description: "Our <news>", Language: "en-US", Image: "logo.png",
+		Title: `News "&" ]]> updates`, URL: "https://example.com/feeds/news",
+		HomePageURL: "https://example.com/blog/", Description: "Our <news>", Language: "en-US", Image: "logo.png?width=240&height=120",
 		Items: []feed.Item{
-			{ID: "42", Title: `One "&" <two>`, Summary: "<p>A & B ]]>\r\n\t🙂</p>", Link: "posts/42?a=1&b=2",
+			{ID: "42", Title: `One "&" <two> ]]>`, Summary: "<p>A & B ]]>\r\n\t🙂</p>", Link: "posts/42?a=1&b=2",
 				Updated:    time.Date(2026, 11, 30, 10, 0, 0, 123, time.FixedZone("Brussels", 3600)),
 				AuthorName: `Freek "&" team`, AuthorEmail: "freek@example.com", Categories: []string{`Go "&" XML`, "Podcasts"},
 				Enclosure: &feed.Enclosure{URL: "/audio/42.mp3", MIMEType: "audio/mpeg", Length: 123456}, Image: "42.jpg"},
@@ -66,7 +66,7 @@ func TestAtomPreservesContentOrderAndURLs(t *testing.T) {
 	if err := xml.Unmarshal(body, &parsed); err != nil {
 		t.Fatalf("invalid XML: %v\n%s", err, body)
 	}
-	if parsed.XMLName.Space != "http://www.w3.org/2005/Atom" || parsed.Title != f.Title || parsed.Updated != "2026-11-30T09:30:00Z" || parsed.Logo != "https://example.com/blog/logo.png" {
+	if parsed.XMLName.Space != "http://www.w3.org/2005/Atom" || parsed.Title != f.Title || parsed.Updated != "2026-11-30T09:30:00Z" || parsed.Logo != "https://example.com/blog/logo.png?width=240&height=120" {
 		t.Fatalf("wrong metadata: %+v", parsed)
 	}
 	if len(parsed.Entries) != 2 {
@@ -96,12 +96,14 @@ func TestRSSIncludesAttachmentsAndLatestInstant(t *testing.T) {
 	}
 	var parsed struct {
 		Channel struct {
+			Title   string `xml:"title"`
 			Updated string `xml:"pubDate"`
 			Image   struct {
 				URL string `xml:"url"`
 			} `xml:"image"`
 			Items []struct {
 				ID         string   `xml:"guid"`
+				Title      string   `xml:"title"`
 				Summary    string   `xml:"description"`
 				Author     string   `xml:"author"`
 				Date       string   `xml:"pubDate"`
@@ -117,11 +119,11 @@ func TestRSSIncludesAttachmentsAndLatestInstant(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := parsed.Channel
-	if c.Updated != "Mon, 30 Nov 2026 09:30:00 +0000" || c.Image.URL != "https://example.com/blog/logo.png" || len(c.Items) != 2 {
+	if c.Title != f.Title || c.Updated != "Mon, 30 Nov 2026 09:30:00 +0000" || c.Image.URL != "https://example.com/blog/logo.png?width=240&height=120" || len(c.Items) != 2 {
 		t.Fatalf("wrong channel: %+v", c)
 	}
 	i := c.Items[0]
-	if i.ID != "https://example.com/blog/42" || i.Summary != f.Items[0].Summary || i.Author != `Freek "&" team <freek@example.com>` || i.Date != "Mon, 30 Nov 2026 10:00:00 +0100" || i.Enclosure.URL != "https://example.com/audio/42.mp3" || i.Enclosure.Length != 123456 || !reflect.DeepEqual(i.Categories, f.Items[0].Categories) {
+	if i.ID != "https://example.com/blog/42" || i.Title != f.Items[0].Title || i.Summary != f.Items[0].Summary || i.Author != `Freek "&" team <freek@example.com>` || i.Date != "Mon, 30 Nov 2026 10:00:00 +0100" || i.Enclosure.URL != "https://example.com/audio/42.mp3" || i.Enclosure.Length != 123456 || !reflect.DeepEqual(i.Categories, f.Items[0].Categories) {
 		t.Fatalf("wrong item: %+v", i)
 	}
 }
@@ -155,7 +157,7 @@ func TestJSONFeedUsesJSONEscapingAndEmptyArrays(t *testing.T) {
 	if err := json.Unmarshal(body, &parsed); err != nil {
 		t.Fatal(err)
 	}
-	if parsed.Version != "https://jsonfeed.org/version/1.1" || parsed.Title != f.Title || parsed.Icon != "https://example.com/blog/logo.png" || len(parsed.Authors) != 1 || parsed.Authors[0].Name != f.Items[0].AuthorName || len(parsed.Items) != 3 {
+	if parsed.Version != "https://jsonfeed.org/version/1.1" || parsed.Title != f.Title || parsed.Icon != "https://example.com/blog/logo.png?width=240&height=120" || len(parsed.Authors) != 1 || parsed.Authors[0].Name != f.Items[0].AuthorName || len(parsed.Items) != 3 {
 		t.Fatalf("wrong document: %+v", parsed)
 	}
 	i := parsed.Items[0]
@@ -265,7 +267,7 @@ func TestDiscoveryEscapesAttributesAndUsesMediaTypes(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(string(links), `type="`+media+`"`) || !strings.Contains(string(links), `a=1&amp;b=2`) || !strings.Contains(string(links), `title="News &#34;&amp;&#34; updates"`) {
+		if !strings.Contains(string(links), `type="`+media+`"`) || !strings.Contains(string(links), `a=1&amp;b=2`) || !strings.Contains(string(links), `title="News &#34;&amp;&#34; ]]&gt; updates"`) {
 			t.Fatalf("unsafe markup: %s", links)
 		}
 		f.DiscoveryType = "custom/type"
